@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { User, Mail, Phone, Briefcase, Hash, Calendar, Lock, ShieldCheck, Eye, EyeOff, X } from 'lucide-react';
 import '../../styles/layout.css';
 import Modal from '../../components/Modal';
 import Toast from '../../components/Toast';
 import useFormValidation from '../../hooks/useFormValidation';
+import { authAPI } from '../../services/api';
 import {
   digitsLength,
   email as emailValidator,
@@ -15,21 +16,26 @@ import {
   validatePassword,
 } from '../../utils/validation';
 
-const PROFILE_DATA = {
-  firstName: 'Anna',
-  lastName: 'Bautista',
-  email: 'anna.bautista@gmail.com',
-  phone: '+63 917 654 3210',
-  department: 'UI/UX Designer',
-  role: 'Supervisor',
-  employeeId: 'EMP-2026-001',
-  joinDate: '01/01/2026',
-};
-
 const tabs = ['General', 'Security'];
 
 function Profile() {
   const [activeTab, setActiveTab] = useState('General');
+  const [profile, setProfile] = useState(null);
+
+  const fetchProfile = async () => {
+    try {
+      const res = await authAPI.getProfile();
+      setProfile(res.data);
+    } catch (err) {
+      console.error("Error fetching profile:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
+
+  if (!profile) return <div className="p-6">Loading...</div>;
 
   return (
     <div className="profile-page space-y-6">
@@ -58,45 +64,47 @@ function Profile() {
         })}
       </div>
 
-      {activeTab === 'General' ? <ProfileGeneral /> : <ProfileSecurity />}
+      {activeTab === 'General' ? <ProfileGeneral profile={profile} onUpdate={fetchProfile} /> : <ProfileSecurity profile={profile} />}
     </div>
   );
 }
 
-function ProfileGeneral() {
+function ProfileGeneral({ profile, onUpdate }) {
   const [isEditing, setIsEditing] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  
   const initialProfile = {
-    firstName: PROFILE_DATA.firstName,
-    lastName: PROFILE_DATA.lastName,
-    email: PROFILE_DATA.email,
-    phone: PROFILE_DATA.phone,
+    name: profile.name,
+    email: profile.email,
+    gender: profile.gender || 'other',
+    phone_number: profile.Intern?.phone_number || '',
   };
+  
   const { values, errors, handleChange, handleBlur, validateForm, resetForm } = useFormValidation(
     initialProfile,
     {
-      firstName: [required(), minLength(2), maxLength(50)],
-      lastName: [required(), minLength(2), maxLength(50)],
+      name: [required(), minLength(2), maxLength(50)],
       email: [required(), emailValidator()],
-      phone: [required(), phoneValidator()],
     }
   );
+  
   const handleCancel = () => {
     resetForm(initialProfile);
     setIsEditing(false);
     setFeedback(null);
   };
+  
   const handleEditToggle = async () => {
     if (isEditing) {
       const nextErrors = validateForm();
-      if (Object.keys(nextErrors).length > 0) {
-        return;
-      }
+      if (Object.keys(nextErrors).length > 0) return;
+      
       setIsSaving(true);
       setFeedback(null);
       try {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await authAPI.updateProfile(values);
+        await onUpdate();
         setIsEditing(false);
         setFeedback({ type: 'success', message: 'Profile updated successfully.' });
       } catch (error) {
@@ -124,14 +132,14 @@ function ProfileGeneral() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-700 text-sm font-semibold text-slate-900 dark:text-white">
-            AB
+            {profile.name.split(' ').map(n => n[0]).join('')}
           </div>
           <div>
-            <p className="text-slate-900 dark:text-white font-semibold">Anna Bautista</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Supervisor</p>
+            <p className="text-slate-900 dark:text-white font-semibold">{profile.name}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{profile.Admin ? 'Admin' : 'Intern'}</p>
             <div className="mt-1 flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-200">Admin</span>
-              <span className="rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-200">UI/UX Designer</span>
+              <span className="rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-200">{profile.Admin ? 'Administrator' : 'Internship Program'}</span>
+              {profile.Intern?.department && <span className="rounded-full bg-gray-100 dark:bg-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-200">{profile.Intern.department}</span>}
             </div>
           </div>
         </div>
@@ -139,22 +147,13 @@ function ProfileGeneral() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ProfileField
-          label="First Name"
+          label="Full Name"
           icon={<User className="h-4 w-4" />}
-          value={values.firstName}
-          error={errors.firstName}
+          value={values.name}
+          error={errors.name}
           isEditable={isEditing}
-          onChange={(event) => handleChange('firstName', event.target.value)}
-          onBlur={() => handleBlur('firstName')}
-        />
-        <ProfileField
-          label="Last Name"
-          icon={<User className="h-4 w-4" />}
-          value={values.lastName}
-          error={errors.lastName}
-          isEditable={isEditing}
-          onChange={(event) => handleChange('lastName', event.target.value)}
-          onBlur={() => handleBlur('lastName')}
+          onChange={(event) => handleChange('name', event.target.value)}
+          onBlur={() => handleBlur('name')}
         />
         <ProfileField
           label="Email Address"
@@ -168,16 +167,28 @@ function ProfileGeneral() {
         <ProfileField
           label="Phone Number"
           icon={<Phone className="h-4 w-4" />}
-          value={values.phone}
-          error={errors.phone}
+          value={values.phone_number}
+          error={errors.phone_number}
           isEditable={isEditing}
-          onChange={(event) => handleChange('phone', event.target.value)}
-          onBlur={() => handleBlur('phone')}
+          onChange={(event) => handleChange('phone_number', event.target.value)}
+          onBlur={() => handleBlur('phone_number')}
         />
-        <ProfileField label="Department" icon={<Briefcase className="h-4 w-4" />} value={PROFILE_DATA.department} />
-        <ProfileField label="Role" icon={<ShieldCheck className="h-4 w-4" />} value={PROFILE_DATA.role} />
-        <ProfileField label="Employee ID" icon={<Hash className="h-4 w-4" />} value={PROFILE_DATA.employeeId} />
-        <ProfileField label="Join Date" icon={<Calendar className="h-4 w-4" />} value={PROFILE_DATA.joinDate} />
+        <ProfileField
+          label="Gender"
+          icon={<User className="h-4 w-4" />}
+          value={values.gender}
+          isEditable={isEditing}
+          type="select"
+          options={['male', 'female', 'other']}
+          onChange={(event) => handleChange('gender', event.target.value)}
+        />
+        {profile.Intern && (
+          <>
+            <ProfileField label="Department" icon={<Briefcase className="h-4 w-4" />} value={profile.Intern.department} />
+            <ProfileField label="University" icon={<Briefcase className="h-4 w-4" />} value={profile.Intern.university} />
+            <ProfileField label="Join Date" icon={<Calendar className="h-4 w-4" />} value={profile.Intern.start_date} />
+          </>
+        )}
       </div>
 
       <div className="flex justify-end gap-3">
@@ -205,7 +216,7 @@ function ProfileGeneral() {
   );
 }
 
-function ProfileField({ label, icon, value, error, isEditable = false, onChange, onBlur }) {
+function ProfileField({ label, icon, value, error, isEditable = false, type = "text", options = [], onChange, onBlur }) {
   const fieldClass = isEditable
     ? 'border-teal-400/70 bg-gray-200 dark:bg-slate-600/70 ring-1 ring-teal-400/40'
     : 'border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-700/70';
@@ -215,22 +226,32 @@ function ProfileField({ label, icon, value, error, isEditable = false, onChange,
       {label}
       <div className={`mt-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-slate-800 dark:text-slate-100 ${fieldClass}`}>
         <span className="text-slate-600 dark:text-slate-300">{icon}</span>
-        <input
-          type="text"
-          value={value}
-          readOnly={!isEditable}
-          onChange={onChange}
-          onBlur={onBlur}
-          aria-invalid={!!error}
-          className="w-full bg-transparent text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
-        />
+        {type === "select" && isEditable ? (
+          <select
+            value={value}
+            onChange={onChange}
+            className="w-full bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none"
+          >
+            {options.map(opt => <option key={opt} value={opt} className="text-slate-900">{opt}</option>)}
+          </select>
+        ) : (
+          <input
+            type="text"
+            value={value}
+            readOnly={!isEditable}
+            onChange={onChange}
+            onBlur={onBlur}
+            aria-invalid={!!error}
+            className="w-full bg-transparent text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+          />
+        )}
       </div>
       {error && isEditable && <p className="mt-2 text-xs text-red-400">{error}</p>}
     </label>
   );
 }
 
-function ProfileSecurity() {
+function ProfileSecurity(props) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isVerifyOpen, setIsVerifyOpen] = useState(false);
   const [isSessionsOpen, setIsSessionsOpen] = useState(false);
@@ -241,6 +262,7 @@ function ProfileSecurity() {
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [isConfirmingCode, setIsConfirmingCode] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  
   const passwordForm = useFormValidation(
     { currentPassword: '', newPassword: '', confirmPassword: '' },
     {
@@ -252,6 +274,26 @@ function ProfileSecurity() {
       confirmPassword: [required(), matchField('newPassword', 'Passwords do not match')],
     }
   );
+
+  const handlePasswordUpdate = async () => {
+    const nextErrors = passwordForm.validateForm();
+    if (Object.keys(nextErrors).length > 0) return;
+    
+    setIsUpdatingPassword(true);
+    setFeedback(null);
+    try {
+      await authAPI.updatePassword({
+        currentPassword: passwordForm.values.currentPassword,
+        newPassword: passwordForm.values.newPassword
+      });
+      passwordForm.resetForm();
+      setFeedback({ type: 'success', message: 'Password updated successfully.' });
+    } catch (error) {
+      setFeedback({ type: 'error', message: error.response?.data?.message || 'Unable to update password.' });
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
   const twoFactorForm = useFormValidation(
     { selectedOption: null, emailValue: '', mobileValue: '' },
     {
@@ -348,23 +390,6 @@ function ProfileSecurity() {
       setFeedback({ type: 'error', message: 'Unable to log out sessions. Please try again.' });
     } finally {
       setIsLoggingOut(false);
-    }
-  };
-  const handlePasswordUpdate = async () => {
-    const nextErrors = passwordForm.validateForm();
-    if (Object.keys(nextErrors).length > 0) {
-      return;
-    }
-    setIsUpdatingPassword(true);
-    setFeedback(null);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      passwordForm.resetForm();
-      setFeedback({ type: 'success', message: 'Password updated successfully.' });
-    } catch (error) {
-      setFeedback({ type: 'error', message: 'Unable to update password.' });
-    } finally {
-      setIsUpdatingPassword(false);
     }
   };
   const handleConfirmCode = async () => {

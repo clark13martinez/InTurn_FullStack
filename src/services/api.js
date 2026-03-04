@@ -1,8 +1,6 @@
 import axios from 'axios';
 
-// This will work for all 3 frontend developers
-// Backend team will run their server on localhost:5000
-const API_BASE_URL = 'http://localhost:5000/api';
+const API_BASE_URL = 'http://localhost:5002/api';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -11,7 +9,6 @@ export const api = axios.create({
   },
 });
 
-// Add token to requests if user is logged in
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
@@ -20,22 +17,35 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Auth APIs
 export const authAPI = {
   login: (credentials) => api.post('/auth/login', credentials),
   register: (userData) => api.post('/auth/register', userData),
   logout: () => api.post('/auth/logout'),
+  getProfile: () => api.get('/auth/profile'),
+  updateProfile: (userData) => api.put('/auth/profile', userData),
+  updatePassword: (passwordData) => api.put('/auth/update-password', passwordData),
 };
 
-// Admin APIs - Person B will add these
+export const notificationAPI = {
+  getNotifications: () => api.get('/notifications'),
+  markAsRead: (id) => api.put(`/notifications/${id}/read`),
+  markAllAsRead: () => api.put('/notifications/read-all'),
+  deleteNotification: (id) => api.delete(`/notifications/${id}`),
+};
+
 export const adminAPI = {
+  getMetrics: () => api.get('/admin/metrics'),
+  getRecentSubmissions: () => api.get('/admin/recent-submissions'),
+  getAttendance: () => api.get('/admin/attendance'),
+  getReportSummary: () => api.get('/admin/reports/summary'),
+  getReportsList: (type) => api.get('/admin/reports/list', { params: { type } }),
+  verifySubmission: (id, data) => api.post(`/admin/submissions/${id}/verify`, data),
   getInterns: () => api.get('/admin/interns'),
   createIntern: (internData) => api.post('/admin/interns', internData),
   updateIntern: (id, internData) => api.put(`/admin/interns/${id}`, internData),
   deleteIntern: (id) => api.delete(`/admin/interns/${id}`),
 };
 
-// Intern APIs - Person C will add these
 export const internAPI = {
   getMyTasks: () => api.get('/intern/tasks'),
   submitTask: (taskId, submission) => api.post(`/intern/tasks/${taskId}/submit`, submission),

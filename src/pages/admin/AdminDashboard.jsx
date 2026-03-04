@@ -13,20 +13,10 @@ import ViewDocuments from './ViewDocuments';
 import ViewDailyReports from './ViewDailyReports';
 import DocumentUpload from './DocumentUpload';
 import Profile from './Profile';
-
-const MOCK_INTERNS = [
-  { id: 1, name: 'John Doe', time: '2 hours ago', team: 'UI/UX - Team 1', status: 'Present - On time', statusType: 'present' },
-  { id: 2, name: 'Jane Smith', time: '2 hours ago', team: 'Frontend - AVAA', status: 'Present - On time', statusType: 'present' },
-  { id: 3, name: 'Bob Wilson', time: '2 hours ago', team: 'QA - Team 1', status: 'Absent', statusType: 'absent' },
-];
-const MOCK_SUBMISSIONS = [
-  { id: 1, name: 'John Doe', time: '2 hours ago', type: 'Documents', status: 'Pending Applicant' },
-  { id: 2, name: 'Jane Smith', time: '2 hours ago', type: 'Daily Reports', status: 'Frontend - AVAA' },
-  { id: 3, name: 'Bob Wilson', time: '2 hours ago', type: 'Documents', status: 'Pending Applicant' },
-];
+import { adminAPI } from '../../services/api';
 
 function AdminLayout() {
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [currentTime, setCurrentTime] = useState(new Date());   
   const navigate = useNavigate();
   const location = useLocation();
   const pathname = location.pathname;
@@ -37,31 +27,31 @@ function AdminLayout() {
   }, []);
 
   let mainContent = null;
-  if (pathname === '/admin' || pathname === '/admin/') {
-    mainContent = <DashboardHome currentTime={currentTime} />;
+  if (pathname === '/admin' || pathname === '/admin/') {        
+    mainContent = <DashboardHome currentTime={currentTime} />;  
   } else if (pathname.startsWith('/admin/interns')) {
     mainContent = <InternManagement />;
-  } else if (pathname.startsWith('/admin/attendance')) {
+  } else if (pathname.startsWith('/admin/attendance')) {        
     mainContent = <AttendanceMonitoring />;
-  } else if (pathname.startsWith('/admin/notifications')) {
+  } else if (pathname.startsWith('/admin/notifications')) {     
     mainContent = <Notifications />;
   } else if (pathname.startsWith('/admin/reports/documents/upload')) {
     mainContent = <DocumentUpload />;
-  } else if (pathname.startsWith('/admin/reports/documents')) {
+  } else if (pathname.startsWith('/admin/reports/documents')) { 
     mainContent = <ViewDocuments />;
-  } else if (pathname.startsWith('/admin/reports/daily')) {
+  } else if (pathname.startsWith('/admin/reports/daily')) {     
     mainContent = <ViewDailyReports />;
   } else if (pathname.startsWith('/admin/reports')) {
     mainContent = <Reports />;
   } else if (pathname.startsWith('/admin/profile')) {
     mainContent = <Profile />;
   } else {
-    mainContent = <DashboardHome currentTime={currentTime} />;
+    mainContent = <DashboardHome currentTime={currentTime} />;  
   }
 
   return (
     <div
-      className="min-h-screen text-slate-900 dark:text-white"
+      className="min-h-screen text-slate-900 dark:text-white"   
       style={{
         backgroundImage: `url(${bgImage})`,
         backgroundSize: 'cover',
@@ -79,6 +69,54 @@ function AdminLayout() {
 
 function DashboardHome({ currentTime }) {
   const navigate = useNavigate();
+  const [metrics, setMetrics] = useState({
+    totalInterns: 0,
+    todayAttendance: '0 | 0',
+    pendingReports: 0,
+    pendingDocs: 0
+  });
+  const [interns, setInterns] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [adminName, setAdminName] = useState('Admin');
+
+  useEffect(() => {
+    const auth = localStorage.getItem('auth');
+    if (auth) {
+      try {
+        const parsed = JSON.parse(auth);
+        if (parsed?.user?.name) {
+          setAdminName(parsed.user.name);
+        }
+      } catch (err) {
+        console.error("Error parsing auth data:", err);
+      }
+    }
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const [mRes, iRes, sRes] = await Promise.all([
+        adminAPI.getMetrics(),
+        adminAPI.getInterns(),
+        adminAPI.getRecentSubmissions()
+      ]);
+      setMetrics(mRes.data);
+      setInterns(iRes.data.slice(0, 3));
+      setSubmissions(sRes.data.slice(0, 3));
+    } catch (err) {
+      console.error("Error fetching dashboard data:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchData, 30000); // Refresh every 30s
+    return () => clearInterval(interval);
+  }, []);
+
   const formattedDate = currentTime.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -96,8 +134,8 @@ function DashboardHome({ currentTime }) {
     <>
       <section className="relative mb-6 overflow-hidden rounded-xl border border-gray-200 bg-gradient-to-br from-gray-100 to-white dark:border-slate-600 dark:from-slate-700 dark:to-slate-800 sm:mb-8">
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800')] bg-cover bg-center opacity-20 dark:opacity-30" />
-        <div className="relative px-4 py-6 sm:px-8 sm:py-10">
-          <h1 className="mb-1 text-2xl font-bold sm:text-3xl">Welcome, Admin</h1>
+        <div className="relative px-4 py-6 sm:px-8 sm:py-10">   
+          <h1 className="mb-1 text-2xl font-bold sm:text-3xl">Welcome, {adminName}</h1>
           <p className="text-slate-600 dark:text-slate-300 text-sm mb-4">
             {formattedDate} {formattedTime}
           </p>
@@ -116,54 +154,52 @@ function DashboardHome({ currentTime }) {
       </section>
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
-        <MetricCard icon={<Users className="w-10 h-10" />} label="Total Interns" value="128" />
-        <MetricCard icon={<CheckCircle className="w-10 h-10" />} label="Today's Attendance" value="42 | 128" />
-        <MetricCard icon={<FileText className="w-10 h-10" />} label="Pending Reports" value="21" />
-        <MetricCard icon={<FileText className="w-10 h-10" />} label="Pending Documents" value="9" />
+        <MetricCard icon={<Users className="w-10 h-10" />} label="Total Interns" value={metrics.totalInterns} />
+        <MetricCard icon={<CheckCircle className="w-10 h-10" />} label="Today's Attendance" value={metrics.todayAttendance} />
+        <MetricCard icon={<FileText className="w-10 h-10" />} label="Pending Reports" value={metrics.pendingReports} />
+        <MetricCard icon={<FileText className="w-10 h-10" />} label="Pending Documents" value={metrics.pendingDocs} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_2fr_1fr]">
-        <ManageInternsCard interns={MOCK_INTERNS} />
-        <RecentSubmissionsCard submissions={MOCK_SUBMISSIONS} />
-        <AttendanceSummaryCard present={42} late={10} absent={7} />
+        <ManageInternsCard interns={interns} loading={loading} />
+        <RecentSubmissionsCard submissions={submissions} loading={loading} />
+        <AttendanceSummaryCard present={parseInt(metrics.todayAttendance.split('|')[0])} total={metrics.totalInterns} />
       </div>
     </>
   );
 }
 
-function ManageInternsCard({ interns }) {
+function ManageInternsCard({ interns, loading }) {
   const navigate = useNavigate();
 
   return (
-    <div className="bg-white border border-gray-200 dark:bg-slate-800 dark:border-slate-600 rounded-xl overflow-hidden">
-      <h2 className="px-6 py-4 text-lg font-semibold border-b border-gray-200 dark:border-slate-600">Manage Interns</h2>
+    <div className="bg-white border border-gray-200 dark:bg-slate-800 dark:border-slate-600 rounded-xl overflow-hidden">        
+      <h2 className="px-6 py-4 text-lg font-semibold border-b border-gray-200 dark:border-slate-600">Manage Interns</h2>        
       <ul className="divide-y divide-gray-200 dark:divide-slate-600">
-        {interns.map((intern) => (
-          <li key={intern.id} className="px-4 py-4 sm:px-6">
+        {loading ? <li className="p-6 text-center">Loading...</li> : 
+         interns.length === 0 ? <li className="p-6 text-center text-slate-500">No interns found</li> :
+         interns.map((intern) => (
+          <li key={intern.intern_id} className="px-4 py-4 sm:px-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0"> 
                 <Avatar size="h-10 w-10">
                   <User className="w-5 h-5" />
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="font-medium truncate">{intern.name}</p>
-                  <p className="text-slate-500 dark:text-slate-400 text-sm">{intern.time}</p>
+                  <p className="font-medium truncate">{intern.User?.name}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-sm">{intern.university}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <span
-                      className={`inline-block w-2 h-2 rounded-full ${
-                        intern.statusType === 'present' ? 'bg-green-500' : 'bg-red-500'
-                      }`}
-                    />
+                    <span className={`inline-block w-2 h-2 rounded-full ${intern.status === 'Active' ? 'bg-green-500' : 'bg-amber-500'}`} />
                     <span className="text-sm text-slate-600 dark:text-slate-300">
-                      {intern.team} · {intern.status}
+                      {intern.department} · {intern.status}
                     </span>
                   </div>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/admin/interns')}
-                className="w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 sm:w-auto"
+                onClick={() => navigate('/admin/interns')}      
+                className="w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 sm:w-auto"  
               >
                 Manage
               </button>
@@ -175,23 +211,27 @@ function ManageInternsCard({ interns }) {
   );
 }
 
-function RecentSubmissionsCard({ submissions }) {
+function RecentSubmissionsCard({ submissions, loading }) {
   const navigate = useNavigate();
 
   return (
-    <div className="bg-white border border-gray-200 dark:bg-slate-800 dark:border-slate-600 rounded-xl overflow-hidden">
-      <h2 className="px-6 py-4 text-lg font-semibold border-b border-gray-200 dark:border-slate-600">Recent Submissions</h2>
+    <div className="bg-white border border-gray-200 dark:bg-slate-800 dark:border-slate-600 rounded-xl overflow-hidden">        
+      <h2 className="px-6 py-4 text-lg font-semibold border-b border-gray-200 dark:border-slate-600">Recent Submissions</h2>    
       <ul className="divide-y divide-gray-200 dark:divide-slate-600">
-        {submissions.map((sub) => (
-          <li key={sub.id} className="px-4 py-4 sm:px-6">
+        {loading ? <li className="p-6 text-center">Loading...</li> :
+         submissions.length === 0 ? <li className="p-6 text-center text-slate-500">No submissions found</li> :
+         submissions.map((sub) => (
+          <li key={sub.document_id} className="px-4 py-4 sm:px-6">       
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0"> 
                 <Avatar size="h-10 w-10">
                   <User className="w-5 h-5" />
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="font-medium truncate">{sub.name}</p>
-                  <p className="text-slate-500 dark:text-slate-400 text-sm">{sub.time}</p>
+                  <p className="font-medium truncate">{sub.Intern?.User?.name}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-sm">
+                    {new Date(sub.created_at).toLocaleDateString()}
+                  </p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
                     {sub.type} · {sub.status}
                   </p>
@@ -199,8 +239,8 @@ function RecentSubmissionsCard({ submissions }) {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/admin/reports')}
-                className="w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 sm:w-auto"
+                onClick={() => navigate('/admin/reports')}      
+                className="w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 sm:w-auto"  
               >
                 Review
               </button>
@@ -212,18 +252,33 @@ function RecentSubmissionsCard({ submissions }) {
   );
 }
 
-function AttendanceSummaryCard({ present, late, absent }) {
+function AttendanceSummaryCard({ present, total }) {
+  const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
   return (
     <div className="h-full rounded-xl border border-gray-200 bg-white dark:border-slate-600 dark:bg-slate-800 p-6">
-      <div className="flex h-full flex-col items-center justify-center text-center text-2xl">
-        <span className="font-semibold text-green-600 dark:text-green-400">Present</span>
-        <span className="mt-2 text-xl">{present}</span>
-        <span className="my-4 h-px w-full bg-gray-200 dark:bg-slate-600" />
-        <span className="font-semibold text-amber-600 dark:text-amber-400">Late</span>
-        <span className="mt-2 text-xl">{late}</span>
-        <span className="my-4 h-px w-full bg-gray-200 dark:bg-slate-600" />
-        <span className="font-semibold text-red-600 dark:text-red-400">Absent</span>
-        <span className="mt-2 text-xl">{absent}</span>
+      <div className="flex h-full flex-col items-center justify-center text-center">
+        <span className="text-lg font-semibold mb-4">Attendance Rate</span>
+        <div className="relative inline-flex items-center justify-center">
+          <svg className="w-32 h-32">
+            <circle className="text-gray-200 dark:text-slate-700" strokeWidth="10" stroke="currentColor" fill="transparent" r="50" cx="64" cy="64" />
+            <circle className="text-green-500" strokeWidth="10" strokeDasharray={314} strokeDashoffset={314 - (314 * percentage) / 100} strokeLinecap="round" stroke="currentColor" fill="transparent" r="50" cx="64" cy="64" />
+          </svg>
+          <span className="absolute text-2xl font-bold">{percentage}%</span>
+        </div>
+        <div className="mt-6 space-y-2 w-full text-sm">
+          <div className="flex justify-between">
+            <span className="text-slate-500">Present</span>
+            <span className="font-bold text-green-500">{present}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Absent</span>
+            <span className="font-bold text-red-500">{total - present}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Total</span>
+            <span className="font-bold">{total}</span>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -5,28 +5,41 @@ function Input({
     onChange, 
     error, 
     placeholder,
-    required = false 
+    required = false,
+    icon,        // Added to support the icons from LoginPage
+    name,        // CRITICAL: Added name prop
+    ...props     // Captures any other standard input attributes
   }) {
     return (
-      <div className="mb-4">
+      <div className="w-full">
         {label && (
-          <label className="block text-gray-700 dark:text-slate-300 font-medium mb-2">
+          <label className="block text-sm text-gray-700 dark:text-slate-300 font-semibold mb-1.5 ml-1">
             {label} {required && <span className="text-red-500">*</span>}
           </label>
         )}
-        <input 
-          type={type}
-          value={value}
-          onChange={onChange}
-          placeholder={placeholder}
-          required={required}
-          className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition bg-white dark:bg-slate-700 dark:text-white dark:placeholder-slate-400 ${
-            error 
-              ? 'border-red-500 focus:ring-red-500' 
-              : 'border-gray-300 dark:border-slate-600 focus:ring-blue-500'
-          }`}
-        />
-        {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+        <div className="relative flex items-center">
+          {icon && (
+            <div className="absolute left-4 text-slate-400">
+              {icon}
+            </div>
+          )}
+          <input 
+            name={name}
+            type={type}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            required={required}
+            {...props}
+            className={`w-full bg-white dark:bg-slate-800/50 border rounded-lg py-2.5 transition-all outline-none text-slate-700 dark:text-white dark:placeholder-slate-500
+              ${icon ? 'pl-11' : 'pl-4'} pr-4
+              ${error 
+                ? 'border-red-500 focus:ring-1 focus:ring-red-500' 
+                : 'border-slate-200 dark:border-slate-700 focus:border-[#5FA2A2] focus:ring-1 focus:ring-[#5FA2A2]'
+              }`}
+          />
+        </div>
+        {error && <p className="text-red-500 text-[11px] mt-1 ml-1 font-medium">{error}</p>}
       </div>
     );
   }

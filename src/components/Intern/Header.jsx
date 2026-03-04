@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { FaBell, FaUserCircle, FaBars } from "react-icons/fa";
+import { FaBell, FaUserCircle, FaBars, FaSun, FaMoon } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import ProfileModal from "./ProfileModal";
 import { useTheme } from "../../context/ThemeContext";
@@ -20,7 +20,7 @@ export default function Header({ toggleSidebar }) {
       }
     }
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside); 
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
@@ -38,22 +38,27 @@ export default function Header({ toggleSidebar }) {
             className="logo"
             onClick={() => navigate("/intern")}
           />
-
         </div>
 
-
-
-
         <div className="header-right">
+          <button 
+            className="theme-toggle" 
+            onClick={toggleTheme}
+            aria-label="Toggle Theme"
+            style={{ fontSize: '24px', marginRight: '10px' }}
+          >
+            {theme === "dark" ? <FaSun /> : <FaMoon />}
+          </button>
+
           <FaBell
             className="header-icon"
-            onClick={() => navigate("/intern/notifications")}
+            onClick={() => navigate("/intern/notifications")}   
           />
 
-          <div className="profile-wrapper" ref={dropdownRef}>
+          <div className="profile-wrapper" ref={dropdownRef}>   
             <FaUserCircle
               className="header-icon"
-              onClick={() => setShowDropdown(prev => !prev)}
+              onClick={() => setShowDropdown(prev => !prev)}    
             />
 
             {showDropdown && (
@@ -69,24 +74,16 @@ export default function Header({ toggleSidebar }) {
 
                 <button
                   onClick={() => {
-                    toggleTheme();
                     setShowDropdown(false);
-                  }}
-                >
-                  {theme === "dark" ? "Light Mode" : "Dark Mode"}
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowDropdown(false);
-
+                    // Clear both token and auth data
+                    localStorage.removeItem("token");
                     localStorage.removeItem("auth");
+                    // Force a full reload to clear application state
                     window.location.href = "/login";
                   }}
                 >
                   Logout
                 </button>
-
               </div>
             )}
           </div>

@@ -38,7 +38,7 @@ function AdminHeader() {
     }
 
     const handleClickOutside = (event) => {
-      if (!mobileMenuRef.current?.contains(event.target)) {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target)) {
         setIsMenuOpen(false);
       }
     };
@@ -78,7 +78,7 @@ function AdminHeader() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <div ref={mobileMenuRef} className="relative lg:hidden">
+            <div ref={mobileMenuRef} className="relative">
               <button
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
