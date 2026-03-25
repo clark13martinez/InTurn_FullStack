@@ -1,104 +1,97 @@
-import { createContext, useContext, useState, useEffect } from "react";
-
-const REQUIRED_HOURS = 8;
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { internAPI } from "../services/api";
 
 const AttendanceContext = createContext();
 
 export const useAttendance = () => useContext(AttendanceContext);
 
 export const AttendanceProvider = ({ children }) => {
-
-
-  const [attendance, setAttendance] = useState(() => {
-    const stored = localStorage.getItem("attendance");
-    if (!stored) return [];
-
-    const parsed = JSON.parse(stored);
-
-    return parsed.map(record => {
-      // If already migrated, keep as-is
-      if ("wasLate" in record) return record;
-
-      // Convert old status model
-      return {
-        ...record,
-        wasLate: record.status === "late",
-        wasUndertime: record.status === "undertime"
-      };
-    });
+  const [attendance, setAttendance] = useState([]);
+  const [todayRecord, setTodayRecord] = useState(null);
+  const [metrics, setMetrics] = useState({
+    totalPresent: 0,
+    totalAbsent: 0,
+    totalRendered: "0.00"
   });
+  const [loading, setLoading] = useState(false);
+
+  const fetchAttendanceData = useCallback(async () => {
+    const token = localStorage.getItem('token');
+    const authData = localStorage.getItem('auth');
+    if (!token || !authData) return;
+
+    try {
+      const { role } = JSON.parse(authData);
+      if (role !== 'intern') return;
+
+      setLoading(true);
+      const [historyRes, statusRes, metricsRes] = await Promise.all([
+        internAPI.getAttendanceHistory(),
+        internAPI.getAttendanceStatus(),
+        internAPI.getMetrics()
+      ]);
+      
+      setAttendance(historyRes.data);
+      setTodayRecord(statusRes.data);
+      setMetrics(metricsRes.data);
+    } catch (error) {
+      console.error("Error fetching attendance data:", error);
+      if (error.response?.status === 401) {
+        // Token might be expired
+        // localStorage.removeItem('token');
+        // localStorage.removeItem('auth');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem("attendance", JSON.stringify(attendance));
-  }, [attendance]);
+    fetchAttendanceData();
+  }, [fetchAttendanceData]);
 
   // ✅ TIME IN
-  const timeIn = () => {
-    const today = new Date().toDateString();
-
-    const alreadyTimedIn = attendance.find(a => a.date === today);
-    if (alreadyTimedIn) return false;
-
-    const now = new Date();
-
-    const cutoff = new Date(now);
-    cutoff.setHours(9, 0, 0, 0);
-
-    const isLate = now > cutoff;
-
-    const newRecord = {
-      date: today,
-      timeIn: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      timeInRaw: now.toISOString(),
-      timeOut: "----",
-      hours: 0,
-      wasLate: isLate,
-      wasUndertime: false
-    };
-
-    setAttendance(prev => [newRecord, ...prev]);
-    return true;
+  const timeIn = async () => {
+    try {
+      const response = await internAPI.timeIn();
+      setTodayRecord(response.data);
+      await fetchAttendanceData(); // Refresh history and metrics
+      return { success: true };
+    } catch (error) {
+      console.error("Time in error:", error);
+      return { 
+        success: false, 
+        message: error.response?.data?.message || "Failed to record time in" 
+      };
+    }
   };
 
   // ✅ TIME OUT
-  const timeOut = () => {
-    const today = new Date().toDateString();
-
-    const recordIndex = attendance.findIndex(a => a.date === today);
-    if (recordIndex === -1) return false;
-
-    const record = attendance[recordIndex];
-    if (record.timeOut !== "----") return false;
-
-    const now = new Date();
-
-    const timeInSource = new Date(record.timeInRaw);
-    if (isNaN(timeInSource.getTime())) return false;
-
-
-
-    const diffMs = now - timeInSource;
-
-    const diffHours = diffMs / (1000 * 60 * 60);
-
-    const wasUndertime = diffHours < REQUIRED_HOURS;
-
-    const updatedRecord = {
-      ...record,
-      timeOut: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      hours: Number(diffHours.toFixed(2)),
-      wasUndertime
-    };
-
-    const updatedAttendance = [...attendance];
-    updatedAttendance[recordIndex] = updatedRecord;
-
-    setAttendance(updatedAttendance);
-    return true;
+  const timeOut = async () => {
+    try {
+      const response = await internAPI.timeOut();
+      setTodayRecord(response.data);
+      await fetchAttendanceData(); // Refresh history and metrics
+      return { success: true };
+    } catch (error) {
+      console.error("Time out error:", error);
+      return { 
+        success: false, 
+        message: error.response?.data?.message || "Failed to record time out" 
+      };
+    }
   };
 
   return (
-    <AttendanceContext.Provider value={{ attendance, timeIn, timeOut }}>
+    <AttendanceContext.Provider value={{ 
+      attendance, 
+      todayRecord, 
+      metrics, 
+      loading, 
+      timeIn, 
+      timeOut,
+      refreshData: fetchAttendanceData 
+    }}>
       {children}
     </AttendanceContext.Provider>
   );

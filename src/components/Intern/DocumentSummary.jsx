@@ -1,16 +1,36 @@
+import { useState, useEffect } from "react";
+import { internAPI } from "../../services/api";
 import "../../styles/dashboard.css";
-import { useDocuments } from "../../context/DocumentsContext";
-
-
-
 
 export default function DocumentsSummary() {
+  const [counts, setCounts] = useState({
+    pending: 0,
+    approved: 0,
+    rejected: 0
+  });
+  const [loading, setLoading] = useState(true);
 
-  const { documents } = useDocuments();
+  useEffect(() => {
+    const fetchCounts = async () => {
+      try {
+        const res = await internAPI.getReports();
+        const docs = res.data;
+        
+        setCounts({
+          pending: docs.filter(d => d.status === "Pending").length,
+          approved: docs.filter(d => d.status === "Verified").length,
+          rejected: docs.filter(d => d.status === "Rejected").length
+        });
+      } catch (error) {
+        console.error("Error fetching document counts:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  const pending = documents.filter(d => d.status === "Pending").length;
-  const approved = documents.filter(d => d.status === "Verified").length;
-  const rejected = documents.filter(d => d.status === "Rejected").length;
+    fetchCounts();
+  }, []);
+
   return (
     <div className="card documents-summary-card">
       <div className="documents-summary-left">
@@ -22,21 +42,20 @@ export default function DocumentsSummary() {
 
       <div className="documents-summary-stats">
         <div>
-          <p className="stat-value">{pending}</p>
+          <p className="stat-value">{loading ? "..." : counts.pending}</p>
           <p className="stat-label pending">Pending</p>
         </div>
 
         <div>
-          <p className="stat-value">{approved}</p>
+          <p className="stat-value">{loading ? "..." : counts.approved}</p>
           <p className="stat-label approved">Approved</p>
         </div>
 
         <div>
-          <p className="stat-value">{rejected}</p>
+          <p className="stat-value">{loading ? "..." : counts.rejected}</p>
           <p className="stat-label rejected">Rejected</p>
         </div>
       </div>
-
     </div>
   );
 }

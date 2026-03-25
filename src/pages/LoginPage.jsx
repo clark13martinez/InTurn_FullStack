@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Mail, Lock, User, School, 
-  Briefcase, Phone, MapPin, Calendar, HeartPulse,
+  Briefcase, Phone, MapPin, Calendar, CalendarCheck, HeartPulse,
   Sun, Moon 
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -38,7 +38,8 @@ function LoginPage({ onLogin }) {
     phone_number: '',
     emergency_contact: '',
     emergency_contact_name: '',
-    address: ''
+    address: '',
+    required_hours: ''
   });
 
   const handleAuthChange = (e) => {
@@ -83,7 +84,10 @@ function LoginPage({ onLogin }) {
           password: authData.password,
           gender: gender,
           role: roleId === 1 ? 'admin' : 'intern',
-          ...(roleId === 2 && internDetails)
+          ...(roleId === 2 && {
+            ...internDetails,
+            required_hours: parseInt(internDetails.required_hours) || 480
+          })
         };
 
         const response = await authAPI.register(payload);
@@ -153,6 +157,7 @@ function LoginPage({ onLogin }) {
                     <Input name="emergency_contact_name" label="Emerg. Contact Name" value={internDetails.emergency_contact_name} onChange={handleInternChange} icon={<HeartPulse size={18} />} />
                     <Input name="emergency_contact" label="Emerg. Phone" value={internDetails.emergency_contact} onChange={handleInternChange} icon={<Phone size={18} />} />
                     <Input name="address" label="Home Address" value={internDetails.address} onChange={handleInternChange} icon={<MapPin size={18} />} />
+                    <Input name="required_hours" label="Required Hours" type="number" value={internDetails.required_hours} onChange={handleInternChange} icon={<CalendarCheck size={18} />} placeholder="e.g. 480" />
                   </>
                 )}
               </>

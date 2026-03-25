@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { CheckSquare, Check, Clock, AlertTriangle, FileText, UserCircle, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ReportPageHeader from '../../components/reports/ReportPageHeader';
@@ -10,138 +10,145 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import Toast from '../../components/Toast';
 import useFormValidation from '../../hooks/useFormValidation';
 import { maxLength } from '../../utils/validation';
-
-const STATS = [
-  { id: 'submitted', label: 'Submitted', value: 48, icon: CheckSquare, tone: 'text-emerald-400' },
-  { id: 'approved', label: 'Approved', value: 24, icon: Check, tone: 'text-sky-400' },
-  { id: 'pending', label: 'Pending', value: 24, icon: Clock, tone: 'text-amber-400' },
-  { id: 'missing', label: 'Missing', value: 15, icon: AlertTriangle, tone: 'text-red-400' },
-];
-
-const COMPLIANCE_ROWS = [
-  { id: 1, name: 'John Doe', email: 'JohnDoesWork@gmail.com', date: 'January 26, 2026', status: 'Verified' },
-  { id: 2, name: 'John Doe', email: 'JohnDoesWork@gmail.com', date: 'January 26, 2026', status: 'Verified' },
-  { id: 3, name: 'John Doe', email: 'JohnDoesWork@gmail.com', date: 'January 26, 2026', status: 'Verified' },
-  { id: 4, name: 'John Doe', email: 'JohnDoesWork@gmail.com', date: 'January 26, 2026', status: 'Pending' },
-  { id: 5, name: 'Emma Wilson', email: 'emma.wilson@gmail.com', date: 'January 27, 2026', status: 'Verified' },
-  { id: 6, name: 'Liam Carter', email: 'liam.carter@gmail.com', date: 'January 27, 2026', status: 'Verified' },
-  { id: 7, name: 'Mia Johnson', email: 'mia.johnson@gmail.com', date: 'January 28, 2026', status: 'Pending' },
-  { id: 8, name: 'Noah Brown', email: 'noah.brown@gmail.com', date: 'January 28, 2026', status: 'Verified' },
-  { id: 9, name: 'Olivia Green', email: 'olivia.green@gmail.com', date: 'January 29, 2026', status: 'Verified' },
-  { id: 10, name: 'Ethan Rivera', email: 'ethan.rivera@gmail.com', date: 'January 29, 2026', status: 'Verified' },
-  { id: 11, name: 'Sophia Clark', email: 'sophia.clark@gmail.com', date: 'January 30, 2026', status: 'Pending' },
-  { id: 12, name: 'Lucas Martin', email: 'lucas.martin@gmail.com', date: 'January 30, 2026', status: 'Verified' },
-];
-
-const PENDING_DOCUMENTS = [
-  { id: 1, title: 'Documents - Non-Disclosure Agreement', file: 'Agreement.pdf' },
-  { id: 2, title: 'Documents - Memorandum of Agreement', file: 'Agreement.pdf' },
-];
-
-const MISSING_ROWS = [
-  { id: 1, name: 'John Doe', email: 'JohnDoesWork@gmail.com', joined: 'January 26, 2026', files: 'NDA' },
-  { id: 2, name: 'John Doe', email: 'JohnDoesWork@gmail.com', joined: 'January 26, 2026', files: 'MOA/NDA' },
-  { id: 3, name: 'John Doe', email: 'JohnDoesWork@gmail.com', joined: 'January 26, 2026', files: 'MOA/NDA' },
-  { id: 4, name: 'John Doe', email: 'JohnDoesWork@gmail.com', joined: 'January 26, 2026', files: 'NDA' },
-  { id: 5, name: 'Emma Wilson', email: 'emma.wilson@gmail.com', joined: 'January 27, 2026', files: 'MOA' },
-  { id: 6, name: 'Liam Carter', email: 'liam.carter@gmail.com', joined: 'January 27, 2026', files: 'NDA' },
-  { id: 7, name: 'Mia Johnson', email: 'mia.johnson@gmail.com', joined: 'January 28, 2026', files: 'MOA/NDA' },
-  { id: 8, name: 'Noah Brown', email: 'noah.brown@gmail.com', joined: 'January 28, 2026', files: 'MOA' },
-  { id: 9, name: 'Olivia Green', email: 'olivia.green@gmail.com', joined: 'January 29, 2026', files: 'NDA' },
-  { id: 10, name: 'Ethan Rivera', email: 'ethan.rivera@gmail.com', joined: 'January 29, 2026', files: 'MOA/NDA' },
-  { id: 11, name: 'Sophia Clark', email: 'sophia.clark@gmail.com', joined: 'January 30, 2026', files: 'MOA' },
-  { id: 12, name: 'Lucas Martin', email: 'lucas.martin@gmail.com', joined: 'January 30, 2026', files: 'NDA' },
-];
+import { adminAPI } from '../../services/api';
 
 function ViewDocuments() {
   const navigate = useNavigate();
+  const [reports, setReports] = useState([]);
+  const [missingDocs, setMissingDocs] = useState([]);
+  const [stats, setStats] = useState([
+    { id: 'submitted', label: 'Submitted', value: 0, icon: CheckSquare, tone: 'text-emerald-400' },
+    { id: 'approved', label: 'Approved', value: 0, icon: Check, tone: 'text-sky-400' },
+    { id: 'pending', label: 'Pending', value: 0, icon: Clock, tone: 'text-amber-400' },
+    { id: 'missing', label: 'Missing', value: 0, icon: AlertTriangle, tone: 'text-red-400' },
+  ]);
+  const [loading, setLoading] = useState(true);
+
   const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [activeRequest, setActiveRequest] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [remindToast, setRemindToast] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const { values, errors, handleChange, handleBlur, validateForm, resetForm } = useFormValidation(
+
+  const { values, handleChange, resetForm } = useFormValidation(
     { message: '', remarks: '' },
     {
       message: [maxLength(500)],
       remarks: [maxLength(1000)],
     }
   );
-  const openVerification = (row) => {
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [rRes, sRes, mRes] = await Promise.all([
+        adminAPI.getReportsList('Document'),
+        adminAPI.getReportSummary(),
+        adminAPI.getMissingSubmissions('Document')
+      ]);
+      
+      setReports(rRes.data);
+      setMissingDocs(mRes.data);
+      
+      const summary = sRes.data.docSummary;
+      setStats([
+        { id: 'submitted', label: 'Submitted', value: summary.submitted, icon: CheckSquare, tone: 'text-emerald-400' },
+        { id: 'approved', label: 'Approved', value: summary.approved, icon: Check, tone: 'text-sky-400' },
+        { id: 'pending', label: 'Pending', value: summary.pending, icon: Clock, tone: 'text-amber-400' },
+        { id: 'missing', label: 'Missing', value: mRes.data.length, icon: AlertTriangle, tone: 'text-red-400' },
+      ]);
+    } catch (error) {
+      console.error("Error fetching documents:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const openVerification = (report) => {
     setActiveRequest({
-      name: row.name,
-      email: row.email,
-      status: 'Pending Applicant',
-      documents: PENDING_DOCUMENTS,
+      id: report.id,
+      name: report.name,
+      email: report.email || 'N/A',
+      status: report.status,
+      documents: [{
+        id: report.id,
+        title: 'Document',
+        file: report.fileName || 'document.pdf',
+        date: report.date,
+        path: report.file_path
+      }],
     });
     setIsVerificationOpen(true);
     resetForm();
   };
+
   const closeVerification = () => {
     setIsVerificationOpen(false);
     setActiveRequest(null);
     resetForm();
     setFeedback(null);
   };
+
   const handleDecision = (action) => {
-    const nextErrors = validateForm();
-    if (Object.keys(nextErrors).length > 0) {
-      return;
-    }
     setConfirmAction({ action });
   };
 
   const handleConfirmDecision = async () => {
-    if (!confirmAction) {
-      return;
-    }
+    if (!confirmAction || !activeRequest) return;
     setIsProcessing(true);
-    setFeedback(null);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const label = confirmAction.action === 'approve' ? 'approved' : 'rejected';
-      setFeedback({ type: 'success', message: `Request ${label} successfully.` });
-      setConfirmAction(null);
-      resetForm();
+      const status = confirmAction.action === 'approve' ? 'Verified' : 'Rejected';
+      await adminAPI.verifySubmission(activeRequest.id, {
+        status,
+        admin_remarks: values.remarks
+      });
+      
+      setFeedback({ type: 'success', message: `Document ${status.toLowerCase()} successfully.` });
+      setTimeout(() => {
+        closeVerification();
+        fetchData();
+      }, 1500);
     } catch (error) {
       setFeedback({ type: 'error', message: 'Unable to process the request.' });
     } finally {
       setIsProcessing(false);
+      setConfirmAction(null);
     }
   };
 
   const handleRemind = (row) => {
-    setRemindToast({ type: 'success', message: `Reminder sent to ${row.email}.` });
+    setRemindToast({ type: 'success', message: `Reminder sent to ${row.name}.` });
   };
 
-  const complianceRows = useMemo(
-    () =>
-      COMPLIANCE_ROWS.map((row) =>
-        row.status === 'Pending'
-          ? {
-              ...row,
-              statusNode: (
-                <button
-                  type="button"
-                  onClick={() => openVerification(row)}
-                  className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30"
-                >
-                  {row.status}
-                </button>
-              ),
-            }
-          : row
-      ),
-    []
-  );
-  const missingRows = useMemo(() => MISSING_ROWS, []);
+  const complianceRows = useMemo(() => {
+    return reports.map(r => ({
+      ...r,
+      statusNode: r.status === 'Pending' ? (
+        <button
+          type="button"
+          onClick={() => openVerification(r)}
+          className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30"
+        >
+          {r.status}
+        </button>
+      ) : (
+        <span className={`text-xs font-semibold ${r.status === 'Verified' ? 'text-emerald-400' : 'text-red-400'}`}>
+          {r.status}
+        </span>
+      )
+    }));
+  }, [reports, openVerification]);
 
   return (
     <div className="space-y-6">
       <ReportPageHeader title="Documents" onBack={() => navigate('/admin/reports')} />
 
-      <ReportStatsGrid stats={STATS} />
+      <ReportStatsGrid stats={stats} />
 
       <Toast
         type={remindToast?.type}
@@ -150,10 +157,10 @@ function ViewDocuments() {
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <ComplianceTable title="All Compliance" rows={complianceRows} />
+        <ComplianceTable title="All Compliance" rows={complianceRows} loading={loading} />
         <MissingSubmissionsTable
-          title="Missing Submissions"
-          rows={missingRows.map((row) => ({ ...row, date: row.joined }))}
+          title="Potential Missing"
+          rows={missingDocs}
           dateLabel="Joined"
           showFiles
           onAction={handleRemind}
@@ -177,16 +184,16 @@ function ViewDocuments() {
               type="button"
               onClick={closeVerification}
               className="rounded-full p-1 text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
-              aria-label="Close"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <Toast
-            type={feedback?.type}
-            message={feedback?.message}
-            onDismiss={() => setFeedback(null)}
-          />
+          
+          {feedback && (
+            <div className={`mt-4 p-3 rounded-lg text-sm ${feedback.type === 'success' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+              {feedback.message}
+            </div>
+          )}
 
           <div className="mt-4 flex items-center gap-3">
             <UserCircle className="h-10 w-10 text-amber-400" />
@@ -203,46 +210,36 @@ function ViewDocuments() {
                 key={doc.id}
                 className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/40 px-4 py-3"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <FileText className="h-5 w-5 text-slate-700 dark:text-slate-200" />
-                  <div>
-                    <p className="text-sm text-slate-900 dark:text-white">{doc.title}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{doc.file}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-slate-900 dark:text-white truncate">{doc.title}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{doc.file}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="rounded-lg bg-gray-200 dark:bg-slate-600 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white hover:bg-gray-300 dark:hover:bg-slate-500"
-                >
-                  View
-                </button>
+                {doc.path && (
+                  <a
+                    href={`http://localhost:5001/${doc.path}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-3 rounded-lg bg-gray-200 dark:bg-slate-600 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-white hover:bg-gray-300 dark:hover:bg-slate-500"
+                  >
+                    View
+                  </a>
+                )}
               </div>
             ))}
           </div>
 
           <div className="mt-4">
-            <label className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Message</label>
-            <textarea
-              className="mt-2 w-full rounded-lg border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/40 p-3 text-sm text-slate-700 dark:text-slate-200"
-              rows={2}
-              placeholder="message..."
-              value={values.message}
-              onChange={(event) => handleChange('message', event.target.value)}
-              onBlur={() => handleBlur('message')}
-            />
-            {errors.message && <p className="mt-2 text-xs text-red-400">{errors.message}</p>}
-          </div>
-
-          <div className="mt-4">
-            <label className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Remarks</label>
+            <label className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Admin Remarks</label>
             <textarea
               className="mt-2 w-full rounded-lg border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/40 p-3 text-sm text-slate-700 dark:text-slate-200"
               rows={3}
+              placeholder="Add your remarks here..."
               value={values.remarks}
               onChange={(event) => handleChange('remarks', event.target.value)}
-              onBlur={() => handleBlur('remarks')}
             />
-            {errors.remarks && <p className="mt-2 text-xs text-red-400">{errors.remarks}</p>}
           </div>
 
           <div className="mt-4 flex items-center gap-3">
@@ -271,7 +268,7 @@ function ViewDocuments() {
       )}
       <ConfirmDialog
         isOpen={!!confirmAction}
-        title={confirmAction?.action === 'approve' ? 'Approve request?' : 'Reject request?'}
+        title={confirmAction?.action === 'approve' ? 'Approve document?' : 'Reject document?'}
         description="This action will update the verification status."
         confirmLabel={confirmAction?.action === 'approve' ? 'Approve' : 'Reject'}
         tone={confirmAction?.action === 'approve' ? 'primary' : 'danger'}

@@ -10,7 +10,7 @@ import { adminAPI } from '../../services/api';
 
 function AttendanceMonitoring() {
   const [attendance, setAttendance] = useState([]);
-  const [metrics, setMetrics] = useState({ present: 0, late: 0, absent: 0, total: 0 });
+  const [metrics, setMetrics] = useState({ present: 0, total: 0 });
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
@@ -31,9 +31,7 @@ function AttendanceMonitoring() {
       const [present] = mRes.data.todayAttendance.split('|').map(s => parseInt(s.trim()));
       setMetrics({
         present,
-        total: mRes.data.totalInterns,
-        absent: mRes.data.totalInterns - present,
-        late: aRes.data.filter(a => a.status === 'Late').length
+        total: mRes.data.totalInterns
       });
     } catch (err) {
       console.error("Error fetching attendance data:", err);
@@ -57,7 +55,7 @@ function AttendanceMonitoring() {
     currentPage * itemsPerPage
   );
 
-  const statusOptions = ['All', 'Present', 'Late', 'Absent', 'Excused'];
+  const statusOptions = ['All', 'Present'];
 
   return (
     <div className="space-y-6">
@@ -76,10 +74,8 @@ function AttendanceMonitoring() {
 
       <section>
         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">Today's Overview</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2">
           <MetricCard label="Present" value={metrics.present} variant="teal" />
-          <MetricCard label="Late" value={metrics.late} variant="warning" />
-          <MetricCard label="Absent" value={metrics.absent} variant="danger" />
           <MetricCard label="Total" value={metrics.total} variant="default" />
         </div>
       </section>
@@ -139,7 +135,7 @@ function AttendanceMonitoring() {
                   <td className="px-4 py-3">{row.time_in || '---'}</td> 
                   <td className="px-4 py-3">{row.time_out || '---'}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge label={row.status} />
+                    <StatusBadge label="Present" />
                   </td>
                 </tr>
               ))}

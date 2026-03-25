@@ -2,7 +2,7 @@ import DonutChart from "./DonutChart";
 
 export default function MonthlyCard({ data }) {
   const total =
-    data.ontime + data.late + data.absent + data.undertime;
+    data.ontime + data.absent + data.undertime;
 
   const hasData = total > 0;
 
@@ -18,12 +18,12 @@ export default function MonthlyCard({ data }) {
       {hasData ? (
         <>
           <div className="total-hours-pill">
-            TOTAL HOURS: {data.totalHours ?? 0}
+            TOTAL HOURS: {data.totalHours?.toFixed(2) ?? 0}
           </div>
 
           <div className="status-row">
-            <span className="pill late">Late: {data.late}</span>
             <span className="pill absent">Absent: {data.absent}</span>
+            <span className="pill present">Present: {data.ontime}</span>
           </div>
 
           <div className="pill undertime">

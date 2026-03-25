@@ -11,9 +11,23 @@ export default function InternNotifications() {
 
   const [activeTab, setActiveTab] = useState("all");
 
-  const { notifications, setNotifications } = useNotifications();
+  const { notifications, loading, error, markAsRead, markAllAsRead, deleteNotification } = useNotifications();
 
   const [currentPage, setCurrentPage] = useState(1);
+
+  const formatTime = (timestamp) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diff = now - date;
+    const minutes = Math.floor(diff / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    if (hours < 24) return `${hours}h ago`;
+    return `${days}d ago`;
+  };
 
 // 1. Filter
 const filteredNotifications = notifications.filter(n => {
@@ -118,23 +132,19 @@ const counts = {
           <button
             className="mark-read-btn"
             disabled={counts.unread === 0}
-            onClick={() =>
-              setNotifications(prev =>
-                prev.map(item => ({ ...item, unread: false }))
-              )
-            }
+            onClick={markAllAsRead}
           >
             <FaCheckDouble /> Mark All as Read
           </button>
-
-
-
         </div>
 
         {/* Notification List */}
         <div className="notification-list">
-
-          {paginatedNotifications.length === 0 ? (
+          {loading ? (
+             <div className="no-notifications">Loading notifications...</div>
+          ) : error ? (
+            <div className="no-notifications text-red-500">{error}</div>
+          ) : paginatedNotifications.length === 0 ? (
             <div className="no-notifications">
               {activeTab === "unread"
                 ? "No unread messages."
@@ -145,34 +155,25 @@ const counts = {
               <div
                 key={item.id}
                 className={`notification-item ${item.type} ${item.unread ? "unread" : ""}`}
-                onClick={() =>
-                  setNotifications(prev =>
-                    prev.map(n =>
-                      n.id === item.id ? { ...n, unread: false } : n
-                    )
-                  )
-                }
+                onClick={() => item.unread && markAsRead(item.id)}
               >
-
                 <div className="text">
                   <h4>{item.title}</h4>
                   <p>{item.message}</p>
                 </div>
 
-                <span className="time">{item.time}</span>
+                <span className="time">{formatTime(item.time)}</span>
 
                 <FaTimes
                   className="close"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setNotifications(prev => prev.filter(n => n.id !== item.id));
+                    deleteNotification(item.id);
                   }}
                 />
-
               </div>
             ))
           )}
-
         </div>
         <div className="notifications-footer">
 

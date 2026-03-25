@@ -28,6 +28,10 @@ const Intern = sequelize.define('Intern', {
   emergency_contact: DataTypes.STRING(20),
   emergency_contact_name: DataTypes.STRING(50),
   address: DataTypes.STRING(100),
+  required_hours: {
+    type: DataTypes.INTEGER,
+    defaultValue: 480 // Default to 480 hours if not specified
+  },
   status: {
     type: DataTypes.ENUM('Pending', 'Active', 'Inactive', 'Complete', 'Cancelled'),
     defaultValue: 'Pending'

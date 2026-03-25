@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { UserCircle } from 'lucide-react';
 import Pagination from '../Pagination';
 
-function ComplianceTable({ title, rows, dateLabel = 'Date Submitted', rowsPerPage = 6 }) {
+function ComplianceTable({ title, rows, dateLabel = 'Date Submitted', rowsPerPage = 6, loading = false }) {
   const [currentPage, setCurrentPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
   const paginatedRows = rows.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
@@ -30,35 +30,61 @@ function ComplianceTable({ title, rows, dateLabel = 'Date Submitted', rowsPerPag
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 dark:divide-slate-700 text-sm text-slate-700 dark:text-slate-200">
-            {paginatedRows.map((row) => (
-              <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/40">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <UserCircle className="h-8 w-8 text-amber-600 dark:text-amber-400" />
-                    <div>
-                      <p className="font-medium">{row.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{row.email}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3">{row.date}</td>
-                <td className="px-4 py-3">
-                  {row.statusNode ? (
-                    row.statusNode
-                  ) : (
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        row.status === 'Verified'
-                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      {row.status}
-                    </span>
-                  )}
+            {loading ? (
+              <tr>
+                <td colSpan="3" className="px-4 py-10 text-center text-slate-500">
+                  Loading reports...
                 </td>
               </tr>
-            ))}
+            ) : paginatedRows.length === 0 ? (
+              <tr>
+                <td colSpan="3" className="px-4 py-10 text-center text-slate-500">
+                  No reports found.
+                </td>
+              </tr>
+            ) : (
+              paginatedRows.map((row) => (
+                <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/40">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <UserCircle className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+                      <div>
+                        {row.file_path ? (
+                          <a 
+                            href={`http://localhost:5001/${row.file_path}`} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="font-medium hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                            title="Download/View File"
+                          >
+                            {row.name}
+                          </a>
+                        ) : (
+                          <p className="font-medium">{row.name}</p>
+                        )}
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{row.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">{row.date}</td>
+                  <td className="px-4 py-3">
+                    {row.statusNode ? (
+                      row.statusNode
+                    ) : (
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          row.status === 'Verified'
+                            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        {row.status}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

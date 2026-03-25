@@ -90,6 +90,7 @@ function InternManagement(props) {
     emergency_contact: '',
     emergency_contact_name: '',
     address: '',
+    required_hours: '480',
     status: 'Active'
   };
 
@@ -141,6 +142,7 @@ function InternManagement(props) {
       emergency_contact: intern.emergency_contact || '',
       emergency_contact_name: intern.emergency_contact_name || '',
       address: intern.address || '',
+      required_hours: intern.required_hours || '480',
       status: intern.status || 'Active'
     });
     setIsInternModalOpen(true);
@@ -449,6 +451,15 @@ function InternManagement(props) {
                 className="w-full rounded-lg border border-slate-300 bg-slate-100 p-2 text-sm focus:border-amber-500 focus:outline-none dark:bg-slate-700 dark:border-slate-600 dark:text-white"
                 value={values.phone_number}
                 onChange={(e) => handleChange('phone_number', e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold uppercase text-slate-700 dark:text-slate-300">Required Hours</label>
+              <input
+                type="number"
+                className="w-full rounded-lg border border-slate-300 bg-slate-100 p-2 text-sm focus:border-amber-500 focus:outline-none dark:bg-slate-700 dark:border-slate-600 dark:text-white"
+                value={values.required_hours}
+                onChange={(e) => handleChange('required_hours', e.target.value)}
               />
             </div>
             <div className="space-y-1">

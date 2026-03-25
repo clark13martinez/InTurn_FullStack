@@ -141,7 +141,7 @@ function Reports() {
               >
                 <option value="All">All</option>
                 <option value="Daily Report">Daily Report</option>
-                <option value="Documents">Documents</option>
+                <option value="Document">Document</option>
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none" />
             </label>
@@ -179,7 +179,19 @@ function Reports() {
                 <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/40">
                   <td className="px-4 py-3 flex items-center gap-2">
                     <UserCircle className="h-8 w-8 text-amber-400" />
-                    <span className="font-medium">{row.name}</span>
+                    {row.file_path ? (
+                      <a 
+                        href={`http://localhost:5001/${row.file_path}`} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="font-medium hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                        title="Download/View File"
+                      >
+                        {row.name}
+                      </a>
+                    ) : (
+                      <span className="font-medium">{row.name}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-block rounded-full bg-gray-200 dark:bg-slate-600 px-2.5 py-0.5 text-xs">

@@ -14,10 +14,37 @@ const DailyReport = require('./models/DailyReport');
 const Submission = require('./models/Submission');
 const Notification = require('./models/Notification');
 const { authenticateToken, authorizeAdmin } = require('./middleware/auth');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 
 const app = express();
 app.use(express.json());
 app.use(cors());
+
+// Configure Multer for file uploads
+const uploadDir = path.join(__dirname, 'uploads/reports');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({ 
+  storage: storage,
+  limits: { fileSize: 100 * 1024 * 1024 } // 100MB
+});
+
+// Serve uploads folder
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 console.log('Registering routes...');
 
@@ -45,7 +72,7 @@ app.get('/api/test-notifications', async (req, res) => {
 app.post('/api/auth/register', async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const { name, email, password, role, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address } = req.body;
+    const { name, email, password, role, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, required_hours } = req.body;
     const existingUser = await User.findOne({ where: { email } });
     if (existingUser) return res.status(400).json({ message: 'User already exists' });
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -54,7 +81,19 @@ app.post('/api/auth/register', async (req, res) => {
       await Admin.create({ user_id: user.user_id }, { transaction: t });
     } else {
       const anyAdmin = await Admin.findOne();
-      await Intern.create({ user_id: user.user_id, admin_id: anyAdmin?.admin_id, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address }, { transaction: t });
+      await Intern.create({ 
+        user_id: user.user_id, 
+        admin_id: anyAdmin?.admin_id, 
+        university, 
+        department, 
+        supervisor, 
+        start_date, 
+        phone_number, 
+        emergency_contact, 
+        emergency_contact_name, 
+        address,
+        required_hours: required_hours || 480
+      }, { transaction: t });
     }
     await t.commit();
     const token = jwt.sign({ id: user.user_id, role: role || 'intern' }, process.env.JWT_SECRET, { expiresIn: '1d' });
@@ -82,7 +121,12 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.get('/api/auth/profile', authenticateToken, async (req, res) => {
   try {
-    const user = await User.findByPk(req.user.id, { include: [Admin, Intern] });
+    const user = await User.findByPk(req.user.id, { 
+      include: [
+        { model: Admin },
+        { model: Intern }
+      ] 
+    });
     res.json(user);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -91,14 +135,20 @@ app.get('/api/auth/profile', authenticateToken, async (req, res) => {
 
 app.put('/api/auth/profile', authenticateToken, async (req, res) => {
   try {
-    const { name, email, gender, phone_number } = req.body;
+    const { name, email, gender, phone_number, emergency_contact, emergency_contact_name, address } = req.body;
     const user = await User.findByPk(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
+    
     await user.update({ name, email, gender });
     
     const intern = await Intern.findOne({ where: { user_id: req.user.id } });
     if (intern) {
-      await intern.update({ phone_number });
+      await intern.update({ 
+        phone_number,
+        emergency_contact,
+        emergency_contact_name,
+        address
+      });
     }
     
     res.json({ message: 'Profile updated successfully' });
@@ -149,11 +199,24 @@ app.get('/api/admin/interns', authenticateToken, authorizeAdmin, async (req, res
 app.post('/api/admin/interns', authenticateToken, authorizeAdmin, async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const { name, email, password, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address } = req.body;
+    const { name, email, password, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, required_hours } = req.body;
     const hashedPassword = await bcrypt.hash(password || 'password123', 10);
     const user = await User.create({ name, email, password: hashedPassword, gender: gender || 'other' }, { transaction: t });
     const anyAdmin = await Admin.findOne();
-    const intern = await Intern.create({ user_id: user.user_id, admin_id: anyAdmin?.admin_id, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, status: 'Active' }, { transaction: t });
+    const intern = await Intern.create({ 
+      user_id: user.user_id, 
+      admin_id: anyAdmin?.admin_id, 
+      university, 
+      department, 
+      supervisor, 
+      start_date, 
+      phone_number, 
+      emergency_contact, 
+      emergency_contact_name, 
+      address, 
+      required_hours: required_hours || 480,
+      status: 'Active' 
+    }, { transaction: t });
     await t.commit();
     res.status(201).json(intern);
   } catch (error) {
@@ -166,12 +229,12 @@ app.put('/api/admin/interns/:id', authenticateToken, authorizeAdmin, async (req,
   const t = await sequelize.transaction();
   try {
     const { id } = req.params;
-    const { name, email, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, status } = req.body;
+    const { name, email, gender, university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, status, required_hours } = req.body;
     const intern = await Intern.findByPk(id);
     if (!intern) return res.status(404).json({ message: 'Intern not found' });
     const user = await User.findByPk(intern.user_id);
     await user.update({ name, email, gender }, { transaction: t });
-    await intern.update({ university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, status }, { transaction: t });
+    await intern.update({ university, department, supervisor, start_date, phone_number, emergency_contact, emergency_contact_name, address, status, required_hours }, { transaction: t });
     await t.commit();
     res.json(intern);
   } catch (error) {
@@ -235,14 +298,25 @@ app.get('/api/admin/reports/list', authenticateToken, authorizeAdmin, async (req
     const { type } = req.query;
     let where = {};
     if (type && type !== 'All') where.type = type;
-    const submissions = await Submission.findAll({ where, include: [{ model: Intern, include: [{ model: User, attributes: ['name'] }] }], order: [['created_at', 'DESC']] });
+    const submissions = await Submission.findAll({ 
+      where, 
+      include: [{ 
+        model: Intern, 
+        include: [{ model: User, attributes: ['name', 'email'] }] 
+      }], 
+      order: [['created_at', 'DESC']] 
+    });
     const results = submissions.map(s => ({
       id: s.document_id,
       name: s.Intern?.User?.name,
+      email: s.Intern?.User?.email,
       team: s.Intern?.department,
+      date: new Date(s.created_at).toLocaleDateString(),
       time: new Date(s.created_at).toLocaleTimeString(),
       type: s.type,
       status: s.status,
+      fileName: s.file_name,
+      file_path: s.file_path,
       remarks: s.description,
       created_at: s.created_at
     }));
@@ -252,10 +326,77 @@ app.get('/api/admin/reports/list', authenticateToken, authorizeAdmin, async (req
   }
 });
 
+app.post('/api/admin/submissions/:id/verify', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, admin_remarks } = req.body;
+    const submission = await Submission.findByPk(id);
+    if (!submission) return res.status(404).json({ message: 'Submission not found' });
+    
+    await submission.update({ status, admin_remarks });
+    res.json({ message: `Submission ${status.toLowerCase()} successfully`, submission });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/admin/recent-submissions', authenticateToken, authorizeAdmin, async (req, res) => {
   try {
     const submissions = await Submission.findAll({ include: [{ model: Intern, include: [{ model: User, attributes: ['name'] }] }], limit: 10, order: [['created_at', 'DESC']] });
     res.json(submissions);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/admin/reports/missing', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { type } = req.query; // 'Daily Report' or 'Document'
+    const interns = await Intern.findAll({ where: { status: 'Active' }, include: [{ model: User, attributes: ['name', 'email'] }] });
+    const today = new Date().toISOString().split('T')[0];
+    
+    let missing = [];
+    
+    for (const intern of interns) {
+      if (type === 'Daily Report') {
+        const report = await Submission.findOne({
+          where: {
+            intern_id: intern.intern_id,
+            type: 'Daily Report',
+            date_submitted: {
+              [Op.gte]: today
+            }
+          }
+        });
+        if (!report) {
+          missing.push({
+            id: intern.intern_id,
+            name: intern.User?.name,
+            email: intern.User?.email,
+            date: today,
+            type: 'Daily Report'
+          });
+        }
+      } else if (type === 'Document') {
+        const doc = await Submission.findOne({
+          where: {
+            intern_id: intern.intern_id,
+            type: 'Document'
+          }
+        });
+        if (!doc) {
+          missing.push({
+            id: intern.intern_id,
+            name: intern.User?.name,
+            email: intern.User?.email,
+            date: intern.start_date || 'N/A',
+            type: 'Document',
+            files: 'Pending'
+          });
+        }
+      }
+    }
+    res.json(missing);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -271,6 +412,153 @@ app.get('/api/notifications', authenticateToken, async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// Intern Attendance & Metrics
+app.get('/api/intern/attendance/status', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    const today = new Date().toISOString().split('T')[0];
+    const attendance = await Attendance.findOne({
+      where: {
+        intern_id: intern.intern_id,
+        work_date: today
+      }
+    });
+
+    res.json(attendance || null);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/intern/attendance/time-in', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    // Ensure no pending timeout exists (even from previous days)
+    const active = await Attendance.findOne({
+      where: {
+        intern_id: intern.intern_id,
+        time_out: null
+      }
+    });
+    if (active) {
+       return res.status(400).json({ 
+         message: `You have an active session from ${active.work_date}. Please time out first.` 
+       });
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const existingToday = await Attendance.findOne({
+      where: {
+        intern_id: intern.intern_id,
+        work_date: today
+      }
+    });
+
+    if (existingToday) return res.status(400).json({ message: 'Already timed in today' });
+
+    const now = new Date();
+    const timeIn = now.toTimeString().split(' ')[0];
+
+    const attendance = await Attendance.create({
+      intern_id: intern.intern_id,
+      work_date: today,
+      time_in: timeIn,
+      status: 'Present'
+    });
+
+    res.status(201).json(attendance);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/intern/attendance/time-out', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    // Find the latest attendance record without a time-out
+    const attendance = await Attendance.findOne({
+      where: {
+        intern_id: intern.intern_id,
+        time_out: null
+      },
+      order: [['created_at', 'DESC']]
+    });
+
+    if (!attendance) return res.status(400).json({ message: 'No active time-in record found' });
+
+    const now = new Date();
+    const timeOut = now.toTimeString().split(' ')[0];
+
+    // Calculate total hours using created_at to handle cross-day scenarios
+    const startTime = new Date(attendance.created_at);
+    const diffMs = now - startTime;
+    let totalHours = Math.max(0, diffMs / (1000 * 60 * 60));
+    
+    // Cap at 8 hours maximum regardless of actual duration
+    if (totalHours > 8) {
+      totalHours = 8;
+    }
+
+    await attendance.update({
+      time_out: timeOut,
+      total_hours: totalHours.toFixed(2),
+      status: 'Present'
+    });
+
+    res.json(attendance);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/intern/metrics', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    const totalPresent = await Attendance.count({ where: { intern_id: intern.intern_id, status: { [Op.in]: ['Present', 'Undertime'] } } });
+    const totalAbsent = await Attendance.count({ where: { intern_id: intern.intern_id, status: 'Absent' } });
+
+    const totalHoursResult = await Attendance.sum('total_hours', { where: { intern_id: intern.intern_id } });
+    const totalRendered = parseFloat(totalHoursResult || 0).toFixed(2);
+    const requiredHours = intern.required_hours || 480;
+    const remainingHours = Math.max(0, requiredHours - totalRendered).toFixed(2);
+
+    res.json({ 
+      totalPresent, 
+      totalAbsent, 
+      totalRendered, 
+      requiredHours,
+      remainingHours 
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/intern/attendance/history', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    const history = await Attendance.findAll({
+      where: { intern_id: intern.intern_id },
+      order: [['work_date', 'DESC']]
+    });
+    res.json(history);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Admin Metrics
 
 app.put('/api/notifications/:id/read', authenticateToken, async (req, res) => {
   try {
@@ -301,9 +589,63 @@ app.delete('/api/notifications/:id', authenticateToken, async (req, res) => {
   }
 });
 
+// Intern Reports
+app.get('/api/intern/reports', authenticateToken, async (req, res) => {
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    const submissions = await Submission.findAll({
+      where: { intern_id: intern.intern_id },
+      include: [DailyReport],
+      order: [['created_at', 'DESC']]
+    });
+    res.json(submissions);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/intern/reports', authenticateToken, upload.single('file'), async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const intern = await Intern.findOne({ where: { user_id: req.user.id } });
+    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+
+    const { title, tasks, challenges, date } = req.body;
+    
+    // Create Submission record
+    const submission = await Submission.create({
+      intern_id: intern.intern_id,
+      type: 'Daily Report',
+      file_name: req.file ? req.file.originalname : null,
+      file_path: req.file ? `uploads/reports/${req.file.filename}` : null,
+      date_submitted: date || new Date(),
+      description: title,
+      status: 'Pending'
+    }, { transaction: t });
+
+    // Create DailyReport record
+    await DailyReport.create({
+      document_id: submission.document_id,
+      report_title: title,
+      accomplishments: tasks, // Mapping tasks to accomplishments
+      tasks_completed: tasks,
+      challenges: challenges
+    }, { transaction: t });
+
+    await t.commit();
+    res.status(201).json({ message: 'Daily report submitted successfully', submission });
+  } catch (error) {
+    if (t) await t.rollback();
+    console.error('Submission error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found', path: req.originalUrl });
 });
 
-const PORT = process.env.PORT || 5002;
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

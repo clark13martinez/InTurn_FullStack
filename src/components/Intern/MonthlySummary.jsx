@@ -30,7 +30,6 @@ export default function MonthlySummary({ records }) {
     monthIndex: index,
     year: currentYear,
     ontime: 0,
-    late: 0,
     absent: 0,
     undertime: 0,
     totalHours: 0
@@ -38,15 +37,14 @@ export default function MonthlySummary({ records }) {
 
   // 2️⃣ Fill in actual attendance data
   records.forEach(record => {
-    const date = new Date(record.date);
+    const date = new Date(record.work_date);
     const monthIndex = date.getMonth();
     const monthData = monthlyMap[monthIndex];
 
-    if (record.wasLate) monthData.late++;
-    if (record.wasUndertime) monthData.undertime++;
-    if (!record.wasLate && !record.wasUndertime) monthData.ontime++;
+    if (record.status === 'Undertime') monthData.undertime++;
+    if (record.status === 'Present') monthData.ontime++;
 
-    monthData.totalHours += Number(record.hours) || 0;
+    monthData.totalHours += Number(record.total_hours) || 0;
   });
 
   // 3️⃣ Compute absences per month (past days only)
@@ -60,9 +58,9 @@ export default function MonthlySummary({ records }) {
 
     const recordedDates = records
       .filter(r =>
-        new Date(r.date).getMonth() === monthData.monthIndex
+        new Date(r.work_date).getMonth() === monthData.monthIndex
       )
-      .map(r => new Date(r.date).toDateString());
+      .map(r => new Date(r.work_date).toDateString());
 
     monthData.absent = weekdays.filter(day => {
       const isPastOrToday = day <= today;

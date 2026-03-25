@@ -72,8 +72,6 @@ export default function UploadModal({
               setErrors(prev => ({ ...prev, type: "" }));
             }}
           >
-            <option value="">Select type</option>
-            <option value="document">Documents</option>
             <option value="daily-report">Daily Report</option>
           </select>
           {errors.type && <p className="form-error">{errors.type}</p>}

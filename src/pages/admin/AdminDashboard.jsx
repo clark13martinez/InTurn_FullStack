@@ -228,7 +228,19 @@ function RecentSubmissionsCard({ submissions, loading }) {
                   <User className="w-5 h-5" />
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="font-medium truncate">{sub.Intern?.User?.name}</p>
+                  {sub.file_path ? (
+                    <a 
+                      href={`http://localhost:5001/${sub.file_path}`} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="font-medium truncate hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                      title="Download/View File"
+                    >
+                      {sub.Intern?.User?.name}
+                    </a>
+                  ) : (
+                    <p className="font-medium truncate">{sub.Intern?.User?.name}</p>
+                  )}
                   <p className="text-slate-500 dark:text-slate-400 text-sm">
                     {new Date(sub.created_at).toLocaleDateString()}
                   </p>

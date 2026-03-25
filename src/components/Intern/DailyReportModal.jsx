@@ -48,7 +48,7 @@ export default function DailyReportModal({
       tasks,
       challenges,
       file,
-      date
+      date: date // Ensure date is passed
     });
 
   };

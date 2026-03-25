@@ -6,13 +6,11 @@ import {
   FaClock,
   FaCheckCircle,
   FaExclamationTriangle,
-  FaArrowDown,
-  FaUserClock
+  FaArrowDown
 } from "react-icons/fa";
 
 export default function MonthlyOverallSummary({
   hours,
-  late,
   absent,
   ontime,
   undertime
@@ -28,10 +26,10 @@ export default function MonthlyOverallSummary({
     // 🔹 Filter + sort monthly records
     const monthlyRecords = attendance
       .filter(record => {
-        const d = new Date(record.date);
+        const d = new Date(record.work_date);
         return d.getMonth() === month && d.getFullYear() === year;
       })
-      .sort((a, b) => new Date(a.date) - new Date(b.date));
+      .sort((a, b) => new Date(a.work_date) - new Date(b.date));
 
     if (monthlyRecords.length === 0) {
       alert("No attendance records for this month.");
@@ -40,7 +38,7 @@ export default function MonthlyOverallSummary({
 
     // 🔹 Compute totals
     const totalHours = monthlyRecords.reduce(
-      (sum, r) => sum + (Number(r.hours) || 0),
+      (sum, r) => sum + (Number(r.total_hours) || 0),
       0
     );
 
@@ -62,15 +60,11 @@ export default function MonthlyOverallSummary({
 
     // 🔹 Table Data
     const tableData = monthlyRecords.map(record => [
-      record.date,
-      record.timeIn,
-      record.timeOut,
-      record.hours,
-      record.wasUndertime
-        ? "Undertime"
-        : record.wasLate
-          ? "Late"
-          : "On Time"
+      record.work_date,
+      record.time_in,
+      record.time_out,
+      record.total_hours,
+      "Present"
     ]);
 
     autoTable(doc, {
@@ -90,9 +84,9 @@ export default function MonthlyOverallSummary({
 
     // 🔹 Summary Section
     doc.setFontSize(12);
-    doc.text(`Total Hours Rendered: ${totalHours}`, 14, finalY);
+    doc.text(`Total Hours Rendered: ${totalHours.toFixed(2)}`, 14, finalY);
     doc.text(`Required OJT Hours: ${REQUIRED_HOURS}`, 14, finalY + 8);
-    doc.text(`Remaining Hours: ${remainingHours}`, 14, finalY + 16);
+    doc.text(`Remaining Hours: ${Math.max(0, remainingHours).toFixed(2)}`, 14, finalY + 16);
 
     // 🔹 Signature Section
     const signatureY = finalY + 35;
@@ -139,24 +133,6 @@ export default function MonthlyOverallSummary({
           <div className="card-icon"><FaCheckCircle /></div>
           <p>Present Days</p>
           <h3>{ontime} / 75</h3>
-        </div>
-
-        <div className="summary-card late">
-          <div className="card-icon"><FaUserClock /></div>
-          <p>Late Days</p>
-          <h3>{late}</h3>
-        </div>
-
-        <div className="summary-card absent">
-          <div className="card-icon"><FaExclamationTriangle /></div>
-          <p>Absent Days</p>
-          <h3>{absent}</h3>
-        </div>
-
-        <div className="summary-card undertime">
-          <div className="card-icon"><FaArrowDown /></div>
-          <p>Undertime</p>
-          <h3>{undertime || 0}</h3>
         </div>
 
       </div>
