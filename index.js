@@ -54,7 +54,12 @@ sequelize.sync({ alter: true })
 
 app.get('/api/health', (req, res) => {
   console.log('Health check requested');
-  res.json({ status: 'ok', message: 'Backend is running' });
+  res.json({ 
+    status: 'ok', 
+    message: 'Backend is running', 
+    env_loaded: !!process.env.JWT_SECRET,
+    jwt_secret_prefix: process.env.JWT_SECRET ? process.env.JWT_SECRET.substring(0, 3) : 'NONE'
+  });
 });
 
 app.get('/api/test-notifications', async (req, res) => {
@@ -436,7 +441,10 @@ app.get('/api/intern/attendance/status', authenticateToken, async (req, res) => 
 app.post('/api/intern/attendance/time-in', authenticateToken, async (req, res) => {
   try {
     const intern = await Intern.findOne({ where: { user_id: req.user.id } });
-    if (!intern) return res.status(404).json({ message: 'Intern profile not found' });
+    if (!intern) {
+      console.log('Time-in failed: Intern profile not found for user', req.user.id);
+      return res.status(404).json({ message: 'Intern profile not found' });
+    }
 
     // Ensure no pending timeout exists (even from previous days)
     const active = await Attendance.findOne({
@@ -446,8 +454,9 @@ app.post('/api/intern/attendance/time-in', authenticateToken, async (req, res) =
       }
     });
     if (active) {
+       console.log('Time-in failed: Active session exists from', active.work_date);
        return res.status(400).json({ 
-         message: `You have an active session from ${active.work_date}. Please time out first.` 
+         message: `You are still timed in from ${active.work_date}. Please time out for that day first.` 
        });
     }
 
@@ -459,20 +468,33 @@ app.post('/api/intern/attendance/time-in', authenticateToken, async (req, res) =
       }
     });
 
-    if (existingToday) return res.status(400).json({ message: 'Already timed in today' });
+    if (existingToday) {
+      console.log('Time-in failed: Already timed in for today', today);
+      return res.status(400).json({ message: 'Already timed in today' });
+    }
 
     const now = new Date();
     const timeIn = now.toTimeString().split(' ')[0];
+    
+    // Logic: If time in is after 9:00 AM, status is 'Late'
+    const hours = now.getHours();
+    const minutes = now.getMinutes();
+    let status = 'Present';
+    if (hours > 9 || (hours === 9 && minutes > 0)) {
+      status = 'Late';
+    }
 
     const attendance = await Attendance.create({
       intern_id: intern.intern_id,
       work_date: today,
       time_in: timeIn,
-      status: 'Present'
+      status: status
     });
 
+    console.log('Time-in successful:', attendance.attendance_id);
     res.status(201).json(attendance);
   } catch (error) {
+    console.error('Time-in error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -491,7 +513,10 @@ app.post('/api/intern/attendance/time-out', authenticateToken, async (req, res) 
       order: [['created_at', 'DESC']]
     });
 
-    if (!attendance) return res.status(400).json({ message: 'No active time-in record found' });
+    if (!attendance) {
+      console.log('Time-out failed: No active time-in record found for intern', intern.intern_id);
+      return res.status(400).json({ message: 'No active time-in record found' });
+    }
 
     const now = new Date();
     const timeOut = now.toTimeString().split(' ')[0];
@@ -506,14 +531,23 @@ app.post('/api/intern/attendance/time-out', authenticateToken, async (req, res) 
       totalHours = 8;
     }
 
+    let finalStatus = 'Present';
+    if (totalHours < 8) {
+      finalStatus = 'Undertime';
+    } else if (attendance.status === 'Late') {
+      finalStatus = 'Late';
+    }
+
     await attendance.update({
       time_out: timeOut,
       total_hours: totalHours.toFixed(2),
-      status: 'Present'
+      status: finalStatus
     });
 
+    console.log('Time-out successful:', attendance.attendance_id);
     res.json(attendance);
   } catch (error) {
+    console.error('Time-out error:', error);
     res.status(500).json({ error: error.message });
   }
 });
