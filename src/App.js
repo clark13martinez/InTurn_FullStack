@@ -34,25 +34,28 @@ function App() {
   }, []);
 
   // REAL LOGIN HANDLER: Receives user data from Database
-  const handleLogin = (userData) => {
-  console.log("App.js received:", userData);
+  const handleLogin = (userData, token) => {
+    console.log("App.js received:", userData);
 
-  // Normalize the role string
-  let role = '';
-  if (typeof userData.role === 'string') {
-    role = userData.role.toLowerCase();
-  } else if (userData.isAdmin) { // Check if your backend sends a boolean instead
-    role = 'admin';
-  }
+    // Normalize the role string
+    let role = '';
+    if (typeof userData.role === 'string') {
+      role = userData.role.toLowerCase();
+    } else if (userData.isAdmin) {
+      role = 'admin';
+    }
 
-  if (role === 'admin' || role === 'intern') {
-    setIsAuthenticated(true);
-    setUserRole(role);
-    localStorage.setItem('auth', JSON.stringify({ role, user: userData }));
-  } else {
-    console.error("Invalid role detected:", role);
-  }
-};
+    if (role === 'admin' || role === 'intern') {
+      setIsAuthenticated(true);
+      setUserRole(role);
+      if (token) {
+        localStorage.setItem('token', token);
+      }
+      localStorage.setItem('auth', JSON.stringify({ role, user: userData }));
+    } else {
+      console.error("Invalid role detected:", role);
+    }
+  };
 
   return (
     <ThemeProvider>

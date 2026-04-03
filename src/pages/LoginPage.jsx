@@ -71,11 +71,7 @@ function LoginPage({ onLogin }) {
         });
         
         if (response.data && response.data.token) {
-          localStorage.setItem('token', response.data.token);
-          const user = response.data.user;
-          localStorage.setItem('auth', JSON.stringify({ role: user.role, user: user }));
-          if (onLogin) onLogin(user);
-          navigate(user.role === 'admin' ? '/admin' : '/intern');
+          if (onLogin) onLogin(response.data.user, response.data.token);
         }
       } else {
         const payload = {
@@ -93,11 +89,7 @@ function LoginPage({ onLogin }) {
         const response = await authAPI.register(payload);
         
         if (response.data && response.data.token) {
-          localStorage.setItem('token', response.data.token);
-          const user = response.data.user;
-          localStorage.setItem('auth', JSON.stringify({ role: user.role, user: user }));
-          if (onLogin) onLogin(user);
-          navigate(user.role === 'admin' ? '/admin' : '/intern');
+          if (onLogin) onLogin(response.data.user, response.data.token);
         }
       }
     } catch (error) {

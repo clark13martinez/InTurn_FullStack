@@ -8,7 +8,19 @@
 # testing
 /coverage
 
-# production
+# Debug scripts
+server/check_users.js
+server/create_debug_admin.js
+server/test_login.js
+server/check_active_sessions.js
+server/check_all_active.js
+server/auto_timeout_cleanup.js
+server/server_log.txt
+server/logs.txt
+server/new_output*.txt
+server/output.txt
+
+# Production
 /build
 
 # misc

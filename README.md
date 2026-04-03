@@ -71,7 +71,7 @@ src/
 7. Merge after approval
 
 ## API Configuration
-Backend API runs on `http://localhost:5000/api`
+Backend API runs on `http://localhost:5001/api`
 
 Make sure backend server is running before testing API calls.
 
